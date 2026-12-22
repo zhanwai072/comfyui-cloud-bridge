@@ -1,4 +1,4 @@
-# ComfyUI Cloud Bridge (`comfyui-cloud-bridge`) · v0.3.2
+# ComfyUI Cloud Bridge (`comfyui-cloud-bridge`) · v0.3.3
 
 An Antigravity plugin that pairs a **zero-black-screen Control Deck side pane** (live GPU/VRAM telemetry, direct-to-cloud `aria2c` model downloader, **model-name → URL resolver**, **environment recipes** for 1-click node/model restoration, Google Drive light-asset workspace, queue controls, and error diagnostics) with **full-screen external browser ComfyUI** over **Cloudflare HTTP/2 Tunnel** — supporting **Google Colab, AutoDL, RunPod, Kaggle, or local LAN ComfyUI**.
 
@@ -9,30 +9,31 @@ An Antigravity plugin that pairs a **zero-black-screen Control Deck side pane** 
 | **Standalone Mode** | Any running ComfyUI URL (`127.0.0.1:8188`, AutoDL, RunPod, Kaggle, or included `cloud_scripts/colab_quickstart.ipynb`) | Paste the URL into **ComfyUI Control Deck** -> AI & side pane immediately provide VRAM/queue telemetry, direct cloud model downloads, recipe save/restore, workflow sync, missing-node checks, and error diagnosis. |
 | **Full-Auto Colab Mode (Optional)** | Also install `colab-monitor` | AI can additionally provision Colab GPUs, run remote setup scripts, pull models, and shut down VMs automatically end-to-end. |
 
-## Key Features (v0.3.2)
+## Key Features (v0.3.3)
 
 1. **Environment Recipes (`环境配方`) — Save Once, Restore on Any Fresh Instance**:
    - Analyzes any workflow JSON into a validated recipe (`comfyui-cloud-bridge/recipe@1`) containing custom node git repos, model download URLs (or `source: "drive"` flags), and the workflow JSON itself.
    - Saved **both locally** (`plugin_data/comfyui-cloud-bridge/recipes/`) **and in Google Drive** (`MyDrive/ComfyUI_Cloud_Assets/recipes/`).
    - Restore with **1 click** inside Control Deck (requires explicit confirmation before cloning/running third-party node repos with `install.py`; waits for all queued downloads to reach terminal states before allowing hot-restart!) or **before ComfyUI boots** via `start_comfyui_cloud.sh --recipe <name>`.
-2. **Security-Hardened Public Tunnels & Token Handling**:
-   - `start_comfyui_cloud.sh` and `colab_quickstart.ipynb` enable **HTTP Basic Auth by default** on public quick tunnels (auto-generating a strong password unless supplied; opt out only with `--insecure-no-auth`).
+2. **Security-Hardened Public Tunnels, Loopback Binding & Token Handling**:
+   - `start_comfyui_cloud.sh` and `colab_quickstart.ipynb` enable **HTTP Basic Auth by default** on public quick tunnels (reusing saved credentials across re-runs, and cleanly restarting `auth_proxy.py` whenever credentials change; opt out only with `--insecure-no-auth`).
+   - ComfyUI binds to `127.0.0.1` by default (`--listen 127.0.0.1`) so platforms that expose port `8188` directly (e.g. AutoDL/RunPod) cannot bypass Basic Auth; pass `--listen 0.0.0.0` explicitly only when needed.
    - All relative paths are checked against traversal/symlinks via `ensure_within(...)`; URLs are validated and passed after `--`; `HF_TOKEN` / `CIVITAI_TOKEN` are strictly restricted to HTTPS requests matching exact trusted hostnames and stripped on cross-host redirects.
    - Downloads write to `.part` files and atomically rename only on exit code 0 + non-zero file size; zero-byte/`.part`/`.aria2` files are ignored.
-2. **Direct-to-Cloud Model Downloader + Name-to-URL Resolver**:
+3. **Direct-to-Cloud Model Downloader + Name-to-URL Resolver**:
    - Paste a direct HuggingFace / Civitai / ModelScope URL — cloud `aria2c` downloads straight to `ComfyUI/models/<subdir>/` (never touching your local PC) with live progress bars.
    - Only have the **model filename**? Click **「搜直链」** to automatically look it up across local download history, `ComfyUI-Manager`'s model list, and HuggingFace search — or hand it to AI to locate/upload private models.
-3. **Official `ComfyUI-Manager` (`--enable-manager`) + Persistent Google Drive Workspace**:
+4. **Official `ComfyUI-Manager` (`--enable-manager`) + Direct-to-Drive Outputs**:
    - `start_comfyui_cloud.sh` prefers the official `pip install -U --pre comfyui-manager` + `--enable-manager` (falling back to legacy `custom_nodes` clone on older ComfyUI) and auto-detects `--cpu` when no GPU is present.
-   - Persistent Google Drive light-asset symlinks:
+   - Persistent Google Drive workspace:
+     - `MyDrive/ComfyUI_Cloud_Assets/outputs` ← **ComfyUI default `--output-directory`** when Drive is mounted (all outputs persist automatically without `drive/` prefix; opt out with `--no-drive-outputs`)
      - `MyDrive/ComfyUI_Cloud_Assets/input` ↔ `ComfyUI/input/drive`
      - `MyDrive/ComfyUI_Cloud_Assets/loras` ↔ `ComfyUI/models/loras/drive`
      - `MyDrive/ComfyUI_Cloud_Assets/checkpoints` ↔ `ComfyUI/models/checkpoints/drive`
      - `MyDrive/ComfyUI_Cloud_Assets/workflows` ↔ `ComfyUI/user/default/workflows`
-     - `MyDrive/ComfyUI_Cloud_Assets/outputs` ↔ `ComfyUI/output/drive` (optional `--drive-outputs`)
      - `MyDrive/ComfyUI_Cloud_Assets/recipes` ↔ environment recipes
-4. **Anti-Idle Keepalive & Tunnel Stability**:
-   - `cloud_scripts/colab_keepalive.py` keeps the Colab kernel active while ComfyUI jobs are queued so Google Colab doesn't reclaim the GPU mid-render.
+5. **Anti-Idle Keepalive, Crash Guard & Auto-Stop**:
+   - `cloud_scripts/colab_keepalive.py` runs **in-process inside the Colab kernel** (`watch_comfyui(...)`) with `AUTO_STOP_WHEN_IDLE = True` by default so `google.colab.runtime.unassign()` reliably releases the GPU VM after idle timeout — and automatically exits (and unassigns) after `--max-failures` (default `5`) consecutive probe failures if ComfyUI crashes.
    - `--restart-comfy` and `/cloud_bridge/restart` reload ComfyUI in-place **without changing your `trycloudflare.com` URL**.
 
 ## MCP Tools (`comfyui-cloud-bridge_bridge` · 12 User Tools + 1 App-Only Helper)

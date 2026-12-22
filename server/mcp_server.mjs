@@ -636,8 +636,12 @@ async function invokeTool(name, args = {}) {
     if (args.action === 'sync_drive') {
       const targetUrl = normalizeBaseUrl(args.url || state.activeUrl);
       const res = await syncOutputsToDrive(targetUrl, auth);
+      const text =
+        res.alreadyDirectToDrive && Number(res.copiedCount || 0) === 0
+          ? `成品已默认直写 Google Drive (${res.driveOutputsDir})，无需手动同步`
+          : `已同步 ${res.copiedCount} 个输出文件到 Drive (${res.driveOutputsDir})`;
       return {
-        text: `已同步 ${res.copiedCount} 个输出文件到 Drive (${res.driveOutputsDir})`,
+        text,
         structured: res,
       };
     }
@@ -740,7 +744,7 @@ async function dispatch(req) {
     return {
       protocolVersion: versions.includes(v) ? v : versions[0],
       capabilities: { tools: {}, resources: {} },
-      serverInfo: { name: 'comfyui-cloud-bridge', version: '0.3.2' },
+      serverInfo: { name: 'comfyui-cloud-bridge', version: '0.3.3' },
     };
   }
   if (method === 'ping') return {};

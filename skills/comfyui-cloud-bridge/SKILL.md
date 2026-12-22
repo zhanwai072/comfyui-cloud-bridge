@@ -3,7 +3,7 @@ name: comfyui-cloud-bridge
 description: Launch cloud ComfyUI on any GPU backend (standalone via colab_quickstart.ipynb/AutoDL/RunPod/Kaggle/LAN, or full-auto Colab via colab-monitor), expose port 8188 via authenticated Cloudflare HTTP/2 Tunnel, manage live GPU/VRAM/queue/downloads/recipes/outputs in Antigravity's Control Deck side pane while opening the full-screen canvas in the external browser, sync workflows/assets, and diagnose errors interactively.
 ---
 
-# ComfyUI Cloud Bridge (v0.3.2)
+# ComfyUI Cloud Bridge (v0.3.3)
 
 Pair **Antigravity's Control Deck side pane** (live GPU/VRAM telemetry, direct-to-cloud `aria2c` model downloads, filename-to-URL resolver, environment recipes, Google Drive light-asset workspace, queue controls, and error feed) with **full-screen external browser ComfyUI**.
 
@@ -11,7 +11,7 @@ Pair **Antigravity's Control Deck side pane** (live GPU/VRAM telemetry, direct-t
 
 - **Standalone Mode (No `colab-monitor` required)**: Users without `colab-monitor` can open `cloud_scripts/colab_quickstart.ipynb` in Google Colab (mounts Google Drive light assets, installs official `comfyui-manager` with `--enable-manager`, enables HTTP Basic Auth by default, launches Cloudflare HTTP/2 tunnel, and runs anti-idle keepalive) OR bring any AutoDL / RunPod / Kaggle / LAN ComfyUI URL and paste it (with optional `AUTH_USER` / `AUTH_PASS`) into `ComfyUI Control Deck`.
 - **Full-Auto Colab Mode (Optional)**: If `colab-monitor` is installed, reuse it (`get_colab_status`, `create_colab_runtime`, `run_colab_shell`, `colab_upload_file`, `colab_download_file`, `stop_colab_runtime`). Do not implement custom Colab OAuth.
-- **Security Default**: Public quick tunnels (`trycloudflare.com`) enable **HTTP Basic Auth by default** (random strong password auto-generated unless `--auth-pass` is given; opt out only with `--insecure-no-auth`). Installing missing third-party node repositories through `comfyui_apply_recipe` requires explicit `confirm_install_nodes=true`.
+- **Security & Cost-Safety Defaults (v0.3.3)**: Public quick tunnels (`trycloudflare.com`) enable **HTTP Basic Auth by default** (reusing saved credentials on re-run and restarting `auth_proxy.py` when credentials change; opt out only with `--insecure-no-auth`) and bind ComfyUI to `127.0.0.1` (`--listen 127.0.0.1`) so exposed platform ports (AutoDL/RunPod 8188) cannot bypass auth. When Drive is mounted, ComfyUI defaults to `--output-directory $DRIVE_ROOT/outputs` so renders persist directly to Drive. Installing missing third-party node repositories through `comfyui_apply_recipe` requires explicit `confirm_install_nodes=true`.
 
 ## End-to-End Cloud Launch SOP (Colab)
 
@@ -27,9 +27,9 @@ Pair **Antigravity's Control Deck side pane** (live GPU/VRAM telemetry, direct-t
    ```
    - Prints `TUNNEL_URL`, `AUTH_USER`, and `AUTH_PASS`.
    - Pass `--restart-comfy` after installing extra custom nodes to reload only ComfyUI while keeping the tunnel URL intact.
-   - Pass `--no-manager` to skip `ComfyUI-Manager`, `--drive-outputs` to symlink `output/drive`, `--cpu` auto-applies when no NVIDIA GPU is detected.
-4. **Prevent Colab Idle VM Reclamation on Long Renders**:
-   - Run `python3 /content/comfy_bridge/colab_keepalive.py --idle-minutes 25` inside an active Colab cell so the kernel stays busy while ComfyUI jobs are queued.
+   - Pass `--no-manager` to skip `ComfyUI-Manager`, `--no-drive-outputs` to keep outputs on local disk (otherwise `--output-directory $DRIVE_ROOT/outputs` is enabled automatically when Drive is mounted), `--listen 0.0.0.0` only when you intentionally need external port binding, and `--cpu` auto-applies when no NVIDIA GPU is detected.
+4. **Prevent Colab Idle VM Reclamation & Crash Credit Burn**:
+   - Run `colab_keepalive.watch_comfyui(idle_minutes=25, max_failures=5, auto_unassign=True)` **in-process inside an active Colab cell** (so `google.colab.runtime.unassign()` works reliably when idle or after 5 consecutive probe failures if ComfyUI crashes).
 5. **Open Control Deck & External Canvas**:
    - Call `comfyui-cloud-bridge_bridge.open_comfyui_bridge(url="https://xxxx.trycloudflare.com", label="Colab A100 · ComfyUI", provider="colab", auth_user="comfy", auth_pass="<AUTH_PASS>", drive_folder_url="https://drive.google.com/drive/folders/...")`.
    - Open the full-screen canvas in the external browser via **↗ 在外部浏览器全屏打开画布**.

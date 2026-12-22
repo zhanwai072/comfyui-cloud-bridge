@@ -4,7 +4,7 @@ No ComfyUI imports here, so this module is shared by:
   - the in-process helper node (bridge_helper/__init__.py, exposes /cloud_bridge/* routes)
   - the pre-boot CLI (cloud_scripts/apply_recipe.py) that restores nodes/models BEFORE ComfyUI starts
 
-Security invariants (v0.3.2):
+Security invariants (v0.3.3):
   - All relative paths are stripped, checked for traversal/drive letters, and verified after
     symlink resolution via `ensure_within(...)` against explicit root/Drive allowlists.
   - All URLs are validated (scheme, hostname, no embedded credentials, no leading '-') and
@@ -52,7 +52,7 @@ TEMP_SUFFIXES = (".part", ".aria2", ".tmp")
 HF_TRUSTED_HOSTS = ("huggingface.co",)
 CIVITAI_TRUSTED_HOSTS = ("civitai.com",)
 MANAGER_RAW = "https://raw.githubusercontent.com/ltdrdata/ComfyUI-Manager/main"
-UA_HEADERS = {"User-Agent": "comfyui-cloud-bridge/0.3.2"}
+UA_HEADERS = {"User-Agent": "comfyui-cloud-bridge/0.3.3"}
 TORCH_RE = re.compile(r"^\s*(torch|torchvision|torchaudio)\s*([=<>!~ ;]|$)", re.I)
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 WIN_DRIVE_RE = re.compile(r"^[a-zA-Z]:")

@@ -1,14 +1,16 @@
-"""ComfyUI-Cloud-Bridge-Helper (v0.3.2)
+"""ComfyUI-Cloud-Bridge-Helper (v0.3.3)
 Ultra-lightweight ComfyUI custom node that registers cloud-management HTTP endpoints
 directly on ComfyUI's existing :8188 server (zero extra ports; works over any Cloudflare
 Tunnel / AutoDL / RunPod / Kaggle / LAN URL, no colab-monitor required).
 
-Security notes (v0.3.2):
+Security & Reliability notes (v0.3.3):
   - All recipe payloads are strictly validated before any write, clone, or download.
   - Installing missing third-party node repositories via POST /cloud_bridge/apply_recipe
     requires explicit `confirm_install_nodes: true`.
   - `_recipe_worker` waits for all queued model downloads to reach terminal states
     before reporting `done`, `partial`, or `error` (and before offering hot restart).
+  - Dynamically detects ComfyUI's active `--output-directory` (`folder_paths`) so direct
+    Google Drive output mode is accurately reported and never redundantly self-copied.
 """
 import asyncio
 import importlib.util
@@ -28,12 +30,35 @@ _spec = importlib.util.spec_from_file_location("cloud_bridge_recipe_core", Path(
 rc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rc)
 
-HELPER_VERSION = "0.3.2"
+HELPER_VERSION = "0.3.3"
 COMFY_ROOT = Path(__file__).resolve().parents[2]
 MODELS_ROOT = COMFY_ROOT / "models"
 OUTPUT_ROOT = COMFY_ROOT / "output"
 INPUT_ROOT = COMFY_ROOT / "input"
 WORKFLOWS_ROOT = COMFY_ROOT / "user" / "default" / "workflows"
+
+
+def _active_output_root() -> Path:
+    try:
+        import folder_paths  # type: ignore
+
+        p = Path(folder_paths.get_output_directory())
+        if p:
+            return p
+    except Exception:
+        pass
+    return OUTPUT_ROOT
+
+
+def _is_direct_drive_outputs(drive_root) -> bool:
+    if not drive_root:
+        return False
+    try:
+        out_real = _active_output_root().resolve()
+        drv_out = (drive_root / "outputs").resolve()
+        return out_real == drv_out or str(out_real).startswith(str(drv_out) + os.sep)
+    except Exception:
+        return False
 
 RECIPE_JOB = {"status": "idle", "recipeName": "", "log": [], "report": None, "error": "", "startedAt": 0}
 RECIPE_LOCK = threading.Lock()
@@ -106,6 +131,8 @@ def _drive_recipes_dir():
 async def cb_status(request):
     drive_root = rc.detect_drive_root(COMFY_ROOT)
     rdir = (drive_root / "recipes") if drive_root else None
+    active_out = _active_output_root()
+    direct_drive_out = _is_direct_drive_outputs(drive_root)
     active_dl = sum(1 for j in rc.list_downloads(100) if j["status"] in ("queued", "running"))
     return web.json_response({
         "ok": True,
@@ -114,13 +141,15 @@ async def cb_status(request):
         "allowedSubdirs": rc.ALLOWED_MODEL_SUBDIRS,
         "driveMounted": drive_root is not None,
         "driveRoot": str(drive_root) if drive_root else "",
+        "outputDir": str(active_out),
+        "directDriveOutputs": direct_drive_out,
         "managerMode": _manager_mode(),
         "counts": {
             "driveInput": _count_files(INPUT_ROOT / "drive"),
             "driveLoras": _count_files(MODELS_ROOT / "loras" / "drive"),
             "driveCheckpoints": _count_files(MODELS_ROOT / "checkpoints" / "drive"),
             "workflows": len(_list_workflows()),
-            "outputs": _count_files(OUTPUT_ROOT),
+            "outputs": _count_files(active_out),
             "driveRecipes": len(list(rdir.glob("*.json"))) if rdir and rdir.exists() else 0,
         },
         "activeDownloads": active_dl,
@@ -171,12 +200,24 @@ async def cb_sync_to_drive(request):
         return web.json_response({"ok": False, "error": "当前云端未挂载 Google Drive（/content/drive/MyDrive 不存在）"}, status=400)
 
     def work():
-        dst_dir = drive_root / "outputs"
+        dst_dir = (drive_root / "outputs").resolve()
         dst_dir.mkdir(parents=True, exist_ok=True)
+        already_direct = _is_direct_drive_outputs(drive_root)
         copied = []
         exts = {".mp4", ".webm", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".wav", ".mp3", ".flac"}
-        if OUTPUT_ROOT.exists():
-            for p in OUTPUT_ROOT.rglob("*"):
+        # Sync from active output dir (if not already Drive) and fallback local COMFY_ROOT/output
+        scan_roots = []
+        for cand in (_active_output_root(), OUTPUT_ROOT):
+            try:
+                resolved = cand.resolve()
+            except Exception:
+                continue
+            if resolved == dst_dir or str(resolved).startswith(str(dst_dir) + os.sep):
+                continue
+            if resolved not in scan_roots and resolved.exists():
+                scan_roots.append(resolved)
+        for root in scan_roots:
+            for p in root.rglob("*"):
                 if not p.is_file() or "drive" in p.parts or p.suffix.lower() not in exts:
                     continue
                 if p.stat().st_size <= 0:
@@ -185,7 +226,13 @@ async def cb_sync_to_drive(request):
                 if not dst.exists() or dst.stat().st_size != p.stat().st_size:
                     shutil.copy2(p, dst)
                     copied.append(p.name)
-        return {"ok": True, "driveOutputsDir": str(dst_dir), "copiedCount": len(copied), "files": copied[:30]}
+        return {
+            "ok": True,
+            "driveOutputsDir": str(dst_dir),
+            "alreadyDirectToDrive": already_direct,
+            "copiedCount": len(copied),
+            "files": copied[:30],
+        }
 
     return web.json_response(await _run(work))
 

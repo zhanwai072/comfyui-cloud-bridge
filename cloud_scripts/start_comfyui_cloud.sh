@@ -5,21 +5,25 @@
 #  - ComfyUI & cloudflared run detached via setsid so local network hiccups never kill the server.
 #  - ComfyUI-Manager: prefers the official pip package + --enable-manager (new ComfyUI), falls back to git clone.
 #  - Google Drive (if mounted) is linked as persistent light-asset storage:
-#      input/drive, models/loras/drive, models/checkpoints/drive, user/default/workflows, output/drive, recipes/
+#      input/drive, models/loras/drive, models/checkpoints/drive, user/default/workflows, recipes/
+#      and ComfyUI --output-directory defaults directly to $DRIVE_ROOT/outputs (opt out with --no-drive-outputs).
+#  - ComfyUI listens on 127.0.0.1 by default so exposed platform ports (AutoDL/RunPod 8188) cannot bypass Basic Auth.
 #  - --recipe NAME_OR_PATH (repeatable) restores all missing nodes & models BEFORE ComfyUI starts.
 #  - --restart-comfy reloads ComfyUI only, keeping the same trycloudflare.com URL.
 set -euo pipefail
 
 COMFY_DIR="/content/ComfyUI"
 WORK_DIR="/content/comfy_bridge"
+LISTEN_HOST="127.0.0.1"
 PORT="8188"
 MODELS_JSON=""
 CUSTOM_NODES=""
 DRIVE_ROOT=""
-DRIVE_OUTPUTS="0"
+DRIVE_OUTPUTS="1"
 INSTALL_MANAGER="1"
 AUTH_USER="comfy"
 AUTH_PASS=""
+AUTH_PASS_EXPLICIT="0"
 ALLOW_INSECURE_NO_AUTH="0"
 EXTRA_ARGS=""
 RESTART_COMFY="0"
@@ -30,16 +34,18 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --comfy-dir)        COMFY_DIR="$2"; shift 2 ;;
     --work-dir)         WORK_DIR="$2"; shift 2 ;;
+    --listen)           LISTEN_HOST="$2"; shift 2 ;;
     --port)             PORT="$2"; shift 2 ;;
     --models-json)      MODELS_JSON="$2"; shift 2 ;;
     --nodes)            CUSTOM_NODES="$2"; shift 2 ;;
     --drive-root)       DRIVE_ROOT="$2"; shift 2 ;;
     --drive-outputs)    DRIVE_OUTPUTS="1"; shift 1 ;;
+    --no-drive-outputs|--local-outputs) DRIVE_OUTPUTS="0"; shift 1 ;;
     --no-manager)       INSTALL_MANAGER="0"; shift 1 ;;
     --recipe)           RECIPES+=("$2"); shift 2 ;;
     --recipe-optional)  RECIPE_OPTIONAL="1"; shift 1 ;;
     --auth-user)        AUTH_USER="$2"; shift 2 ;;
-    --auth-pass)        AUTH_PASS="$2"; shift 2 ;;
+    --auth-pass)        AUTH_PASS="$2"; AUTH_PASS_EXPLICIT="1"; shift 2 ;;
     --insecure-no-auth) ALLOW_INSECURE_NO_AUTH="1"; shift 1 ;;
     --extra-args)       EXTRA_ARGS="$2"; shift 2 ;;
     --restart-comfy)    RESTART_COMFY="1"; shift 1 ;;
@@ -110,6 +116,8 @@ echo "[4/7] Linking Google Drive light assets..."
 if [[ -z "$DRIVE_ROOT" && -d "/content/drive/MyDrive" ]]; then
   DRIVE_ROOT="/content/drive/MyDrive/ComfyUI_Cloud_Assets"
 fi
+OUTPUT_DIR_ARGS=()
+DRIVE_OUTPUTS_MODE="local"
 if [[ -n "$DRIVE_ROOT" && -d "$(dirname "$DRIVE_ROOT")" ]]; then
   mkdir -p "$DRIVE_ROOT"/{input,loras,checkpoints,workflows,outputs,recipes}
   mkdir -p "$COMFY_DIR/input" "$COMFY_DIR/models/loras" "$COMFY_DIR/models/checkpoints" "$COMFY_DIR/user/default"
@@ -124,8 +132,14 @@ if [[ -n "$DRIVE_ROOT" && -d "$(dirname "$DRIVE_ROOT")" ]]; then
     ln -sfn "$DRIVE_ROOT/workflows" "$COMFY_DIR/user/default/workflows"
   fi
   if [[ "$DRIVE_OUTPUTS" == "1" ]]; then
+    OUTPUT_DIR_ARGS=(--output-directory "$DRIVE_ROOT/outputs")
+    DRIVE_OUTPUTS_MODE="direct"
+    echo "  - Outputs: writing directly to Google Drive ($DRIVE_ROOT/outputs)"
+  else
     mkdir -p "$COMFY_DIR/output"
     ln -sfn "$DRIVE_ROOT/outputs" "$COMFY_DIR/output/drive"
+    DRIVE_OUTPUTS_MODE="symlink"
+    echo "  - Outputs: local disk (prefix 'drive/' or click Control Deck sync to save to Drive)"
   fi
   export COMFY_BRIDGE_DRIVE_ROOT="$DRIVE_ROOT"
   echo "  - Drive root: $DRIVE_ROOT (input / loras / checkpoints / workflows / outputs / recipes)"
@@ -160,11 +174,16 @@ if ! command -v nvidia-smi >/dev/null 2>&1 || ! nvidia-smi >/dev/null 2>&1; then
   echo "  - No NVIDIA GPU detected; launching with --cpu"
 fi
 
+if [[ "$LISTEN_HOST" != "127.0.0.1" && "$LISTEN_HOST" != "localhost" && "$ALLOW_INSECURE_NO_AUTH" != "1" ]]; then
+  echo "[WARN] --listen $LISTEN_HOST binds ComfyUI beyond loopback; if your cloud host exposes port $PORT publicly, it bypasses Basic Auth!" >&2
+fi
+
 if [[ -f "$WORK_DIR/comfyui.pid" ]] && kill -0 "$(cat "$WORK_DIR/comfyui.pid")" 2>/dev/null; then
   echo "  - ComfyUI already running (PID $(cat "$WORK_DIR/comfyui.pid"))"
 else
   setsid python3 -u "$COMFY_DIR/main.py" $CPU_FLAG $MANAGER_FLAG \
-    --listen 0.0.0.0 --port "$PORT" --enable-cors-header "*" \
+    "${OUTPUT_DIR_ARGS[@]}" \
+    --listen "$LISTEN_HOST" --port "$PORT" --enable-cors-header "*" \
     $EXTRA_ARGS >> "$WORK_DIR/comfyui.log" 2>&1 < /dev/null &
   echo $! > "$WORK_DIR/comfyui.pid"
 fi
@@ -182,38 +201,86 @@ fi
 echo "  - ComfyUI is live on http://127.0.0.1:${PORT}"
 
 # Enforce Basic Auth on public quick tunnels by default (opt out only with --insecure-no-auth)
-if [[ -z "$AUTH_PASS" && "$ALLOW_INSECURE_NO_AUTH" != "1" ]]; then
+if [[ "$ALLOW_INSECURE_NO_AUTH" == "1" ]]; then
+  AUTH_PASS=""
+elif [[ -z "$AUTH_PASS" ]]; then
   if [[ -f "$WORK_DIR/auth_pass.txt" && -s "$WORK_DIR/auth_pass.txt" ]]; then
     AUTH_PASS="$(tr -d '[:space:]' < "$WORK_DIR/auth_pass.txt")"
+    echo "[SEC] Reusing existing Basic Auth password from $WORK_DIR/auth_pass.txt"
   else
     AUTH_PASS="$(python3 -c 'import secrets; print(secrets.token_urlsafe(12))')"
-    umask 077
-    printf '%s\n' "$AUTH_PASS" > "$WORK_DIR/auth_pass.txt"
+    (umask 077 && printf '%s\n' "$AUTH_PASS" > "$WORK_DIR/auth_pass.txt")
+    echo "[SEC] Auto-generated Basic Auth password for public tunnel (saved in $WORK_DIR/auth_pass.txt)"
   fi
-  echo "[SEC] Auto-generated Basic Auth password for public tunnel (saved in $WORK_DIR/auth_pass.txt)"
+elif [[ "$AUTH_PASS_EXPLICIT" == "1" ]]; then
+  (umask 077 && printf '%s\n' "$AUTH_PASS" > "$WORK_DIR/auth_pass.txt")
 fi
+
+stop_auth_proxy() {
+  if [[ -f "$WORK_DIR/auth_proxy.pid" ]]; then
+    local old_pid
+    old_pid="$(cat "$WORK_DIR/auth_proxy.pid" 2>/dev/null || true)"
+    if [[ -n "$old_pid" ]] && kill -0 "$old_pid" 2>/dev/null; then
+      kill "$old_pid" 2>/dev/null || true
+      for _ in $(seq 1 15); do
+        kill -0 "$old_pid" 2>/dev/null || break
+        sleep 0.2
+      done
+      kill -9 "$old_pid" 2>/dev/null || true
+    fi
+    rm -f "$WORK_DIR/auth_proxy.pid" "$WORK_DIR/auth_proxy.hash"
+  fi
+}
 
 TUNNEL_TARGET_PORT="$PORT"
 if [[ -n "$AUTH_PASS" ]]; then
   PROXY_PORT=$((PORT + 1))
-  if ! ([[ -f "$WORK_DIR/auth_proxy.pid" ]] && kill -0 "$(cat "$WORK_DIR/auth_proxy.pid")" 2>/dev/null); then
+  AUTH_HASH="$(python3 -c 'import hashlib, sys; print(hashlib.sha256("\0".join(sys.argv[1:]).encode()).hexdigest())' "$AUTH_USER" "$AUTH_PASS" "$PROXY_PORT" "$PORT")"
+  PREV_HASH=""
+  [[ -f "$WORK_DIR/auth_proxy.hash" ]] && PREV_HASH="$(tr -d '[:space:]' < "$WORK_DIR/auth_proxy.hash")"
+
+  PROXY_ALIVE=0
+  if [[ -f "$WORK_DIR/auth_proxy.pid" ]] && kill -0 "$(cat "$WORK_DIR/auth_proxy.pid")" 2>/dev/null; then
+    PROXY_ALIVE=1
+  fi
+
+  if [[ "$PROXY_ALIVE" == "1" && "$PREV_HASH" != "$AUTH_HASH" ]]; then
+    echo "[SEC] Auth credentials changed; restarting Basic Auth proxy with new credentials..."
+    stop_auth_proxy
+    PROXY_ALIVE=0
+  fi
+
+  if [[ "$PROXY_ALIVE" != "1" ]]; then
     setsid python3 -u "$SCRIPT_DIR/auth_proxy.py" --listen-port "$PROXY_PORT" --target-port "$PORT" \
       --user "$AUTH_USER" --password "$AUTH_PASS" > "$WORK_DIR/auth_proxy.log" 2>&1 < /dev/null &
     echo $! > "$WORK_DIR/auth_proxy.pid"
-    sleep 2
+    (umask 077 && printf '%s\n' "$AUTH_HASH" > "$WORK_DIR/auth_proxy.hash")
+    sleep 1
+    if ! kill -0 "$(cat "$WORK_DIR/auth_proxy.pid")" 2>/dev/null; then
+      echo "[ERROR] Basic Auth proxy failed to start. Tail of auth_proxy.log:" >&2
+      tail -n 20 "$WORK_DIR/auth_proxy.log" >&2 || true
+      exit 1
+    fi
   fi
   TUNNEL_TARGET_PORT="$PROXY_PORT"
 else
+  stop_auth_proxy
   echo "[WARN] --insecure-no-auth enabled: public tunnel has NO authentication!" >&2
 fi
 
 echo "[7/7] Cloudflare HTTP/2 Tunnel..."
 TUNNEL_URL=""
-if [[ -f "$WORK_DIR/cloudflared.pid" ]] && kill -0 "$(cat "$WORK_DIR/cloudflared.pid")" 2>/dev/null && [[ -f "$WORK_DIR/tunnel_url.txt" ]]; then
+PREV_TUNNEL_PORT=""
+[[ -f "$WORK_DIR/tunnel_target_port.txt" ]] && PREV_TUNNEL_PORT="$(tr -d '[:space:]' < "$WORK_DIR/tunnel_target_port.txt")"
+if [[ -f "$WORK_DIR/cloudflared.pid" ]] && kill -0 "$(cat "$WORK_DIR/cloudflared.pid")" 2>/dev/null && [[ -f "$WORK_DIR/tunnel_url.txt" ]] && [[ "$PREV_TUNNEL_PORT" == "$TUNNEL_TARGET_PORT" ]]; then
   TUNNEL_URL="$(tr -d '[:space:]' < "$WORK_DIR/tunnel_url.txt")"
   echo "  - Reusing active tunnel: $TUNNEL_URL"
 else
-  rm -f "$WORK_DIR/cloudflared.log" "$WORK_DIR/tunnel_url.txt"
+  if [[ -f "$WORK_DIR/cloudflared.pid" ]] && kill -0 "$(cat "$WORK_DIR/cloudflared.pid")" 2>/dev/null; then
+    kill "$(cat "$WORK_DIR/cloudflared.pid")" 2>/dev/null || true
+    sleep 1
+  fi
+  rm -f "$WORK_DIR/cloudflared.log" "$WORK_DIR/tunnel_url.txt" "$WORK_DIR/tunnel_target_port.txt"
   setsid cloudflared tunnel --url "http://127.0.0.1:${TUNNEL_TARGET_PORT}" --protocol http2 --no-autoupdate \
     > "$WORK_DIR/cloudflared.log" 2>&1 < /dev/null &
   echo $! > "$WORK_DIR/cloudflared.pid"
@@ -228,14 +295,17 @@ else
     exit 1
   fi
   echo "$TUNNEL_URL" > "$WORK_DIR/tunnel_url.txt"
+  echo "$TUNNEL_TARGET_PORT" > "$WORK_DIR/tunnel_target_port.txt"
 fi
 
 echo ""
 echo "=========================================="
 echo "COMFYUI_READY=true"
 echo "TUNNEL_URL=$TUNNEL_URL"
+echo "LISTEN_HOST=$LISTEN_HOST"
 echo "MANAGER_MODE=${MANAGER_FLAG:-legacy-or-none}"
 echo "DRIVE_ROOT=${DRIVE_ROOT:-none}"
+echo "DRIVE_OUTPUTS_MODE=$DRIVE_OUTPUTS_MODE"
 echo "AUTH_ENABLED=$([[ -n "$AUTH_PASS" ]] && echo true || echo false)"
 if [[ -n "$AUTH_PASS" ]]; then
   echo "AUTH_USER=$AUTH_USER"

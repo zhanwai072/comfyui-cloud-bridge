@@ -18,6 +18,8 @@ interface HelperStatus {
   allowedSubdirs?: string[];
   driveMounted?: boolean;
   driveRoot?: string;
+  outputDir?: string;
+  directDriveOutputs?: boolean;
   managerMode?: string;
   counts?: {
     driveInput?: number;
@@ -134,7 +136,7 @@ const DEFAULT_SUBDIRS = [
   'embeddings',
 ];
 
-const app = new App({ name: 'ComfyUI Control Deck', version: '0.3.2' }, {});
+const app = new App({ name: 'ComfyUI Control Deck', version: '0.3.3' }, {});
 let state: BridgeState = {
   activeUrl: '',
   activeLabel: '',
@@ -762,6 +764,7 @@ function renderRecipesCard(): string {
 function renderDriveWorkspace(): string {
   const helper = state.probe?.helper;
   const mounted = Boolean(helper?.driveMounted);
+  const directOut = Boolean(helper?.directDriveOutputs);
   const c = helper?.counts || {};
   return `
     <div class="card">
@@ -769,10 +772,15 @@ function renderDriveWorkspace(): string {
         <div class="card-title">
           <span>Google Drive 轻资产工作区</span>
           <span class="chip ${mounted ? 'ok' : ''}">${mounted ? '云端已挂载' : '网页直达'}</span>
+          ${directOut ? `<span class="chip ok">成品直写 Drive</span>` : ''}
         </div>
         <button class="btn sm" id="btnToggleDriveEdit">${showDriveEdit ? '收起设置' : '改目录链接'}</button>
       </div>
-      <div class="muted">参考图、参考音频、小体积 LoRA、私有底座（<code>checkpoints/drive</code>）与环境配方存进 Google Drive 持久化，大底座模型继续走云端高速直下。</div>
+      <div class="muted">${
+        directOut
+          ? '已开启 <code>--output-directory</code> 直写 Google Drive，默认出片自动持久化到 <code>outputs/</code>；参考素材、小 LoRA、私有底座与配方同样常驻 Drive。'
+          : '参考图、参考音频、小体积 LoRA、私有底座（<code>checkpoints/drive</code>）与环境配方存进 Google Drive 持久化，大底座模型继续走云端高速直下。'
+      }</div>
       ${
         mounted
           ? `<div class="row">
@@ -787,7 +795,7 @@ function renderDriveWorkspace(): string {
       }
       <div class="row">
         <button class="btn primary sm" id="btnOpenDrive">↗ 一键打开 Google Drive</button>
-        ${mounted ? `<button class="btn sm" id="btnSyncDrive">把云端成品同步进 Drive</button>` : ''}
+        ${mounted ? `<button class="btn sm" id="btnSyncDrive">${directOut ? '补同步本地残留成品' : '把云端成品同步进 Drive'}</button>` : ''}
         ${canMessage ? `<button class="btn sm" id="btnAiSyncDrive">让 AI 同步参考图/成品到 Drive</button>` : ''}
       </div>
       ${
@@ -862,7 +870,7 @@ function render() {
       <div class="brand">
         <span class="dot ${state.activeUrl ? (ok ? 'ok' : 'err') : ''}"></span>
         <span>ComfyUI Control Deck</span>
-        <span class="ver">v0.3.2</span>
+        <span class="ver">v0.3.3</span>
       </div>
       <form class="url-form" id="urlForm">
         <input class="url-input" id="urlInput" type="text" placeholder="粘贴 https://xxx.trycloudflare.com 或 http://127.0.0.1:8188" value="${esc(state.activeUrl)}" />
