@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <rect x="24" y="24" width="208" height="208" rx="44" fill="#132230"/>
+  <rect x="30" y="30" width="196" height="196" rx="38" stroke="#53B6D4" stroke-opacity="0.35" stroke-width="3"/>
+  <!-- Left chat pane -->
+  <rect x="52" y="64" width="54" height="128" rx="12" fill="#1C3448" stroke="#6BD0EE" stroke-width="4"/>
+  <line x1="65" y1="90" x2="93" y2="90" stroke="#9EE6FA" stroke-width="5" stroke-linecap="round"/>
+  <line x1="65" y1="110" x2="86" y2="110" stroke="#6BD0EE" stroke-width="5" stroke-linecap="round"/>
+  <line x1="65" y1="130" x2="91" y2="130" stroke="#6BD0EE" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="79" cy="164" r="9" fill="#F08A5D"/>
+  <!-- Right ComfyUI node canvas pane -->
+  <rect x="118" y="64" width="86" height="128" rx="12" fill="#182C3D" stroke="#F08A5D" stroke-width="4"/>
+  <path d="M148 102 C164 102, 162 146, 178 146" stroke="#9EE6FA" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="144" cy="102" r="12" fill="#53B6D4" stroke="#E8F9FF" stroke-width="3"/>
+  <circle cx="180" cy="146" r="12" fill="#F08A5D" stroke="#FFF2EC" stroke-width="3"/>
+  <!-- Cloud bridge arch -->
+  <path d="M96 82 C110 70, 122 70, 134 82" stroke="#F4D35E" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

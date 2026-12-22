@@ -1,0 +1,12 @@
+{
+  "name": "comfyui-cloud-bridge",
+  "displayName": "ComfyUI Cloud Bridge",
+  "version": "0.3.2",
+  "description": "Zero-black-screen Control Deck & cloud launcher for ComfyUI (Colab, AutoDL, RunPod, Kaggle, or LAN): environment recipes (1-click restore nodes & models), direct-to-cloud aria2c model downloader with name-to-URL lookup, Google Drive light-asset workspace, official --enable-manager ComfyUI-Manager, Cloudflare HTTP/2 tunnel, and Colab anti-idle keepalive.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "在 Colab 上启动云端 ComfyUI 并打开右侧 Control Deck 控制台",
+    "连接到我的 ComfyUI 链接，把工作流保存成环境配方并云端直下缺失模型",
+    "帮我排查云端 ComfyUI 刚才的报错并查看显存与队列状态"
+  ]
+}

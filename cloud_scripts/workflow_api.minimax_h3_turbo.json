@@ -1,0 +1,124 @@
+{
+  "prompt": {
+    "1": {
+      "class_type": "LoadImage",
+      "inputs": {
+        "image": "act1_shot01.jpg"
+      }
+    },
+    "2": {
+      "class_type": "MiniMaxH3EasyLoader",
+      "inputs": {
+        "fl2va_model": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+        "ref2va_model": "none",
+        "text_encoder": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "video_vae": "minimax_h3_video_vae_fp16.safetensors",
+        "audio_vae": "minimax_h3_audio_vae_fp32.safetensors"
+      }
+    },
+    "3": {
+      "class_type": "MiniMaxH3Easy",
+      "inputs": {
+        "h3_bundle": ["2", 0],
+        "mode": "image",
+        "prompt": "<Picture 1> High-detail 2D anime film scene inside a cramped dimly lit apartment at night. Rain patters steadily against the dark window while a warm desk lamp lights up cluttered green circuit boards and a soldering iron. The brown-haired high-ponytail anime girl wearing white neck headphones and a cream cable-knit cardigan gently lifts steaming instant noodles with her plastic fork, takes a slow slurp, then blinks and glances down at her glowing smartphone on the desk. Natural anime breathing and hair motion, warm rising steam, subtle slow push-in camera. Audio: soft steady rain hitting window glass, quiet late-night room ambience, gentle noodle slurping sound, and a soft tired sigh from a young Chinese girl.",
+        "resolution": "540P",
+        "aspect_ratio": "16:9",
+        "width": 960,
+        "height": 544,
+        "seconds": 5.0,
+        "advanced": false,
+        "fps": 24.0,
+        "keyframe_role": "first",
+        "ref_image_size": "match",
+        "reference_mention_mode": "index",
+        "prompt_optimizer_settings": false,
+        "prompt_optimizer_scene_guide": "none",
+        "media_1": ["1", 0],
+        "media_type_1": "image"
+      }
+    },
+    "4": {
+      "class_type": "MiniMaxH3EasyOutput",
+      "inputs": {
+        "h3_context": ["3", 1]
+      }
+    },
+    "5": {
+      "class_type": "MiniMaxH3TurboLoRA",
+      "inputs": {
+        "model": ["3", 0],
+        "lora_name": "minimax_h3_turbo_v4_step600_ema.safetensors",
+        "strength": 1.0,
+        "low_vram": false
+      }
+    },
+    "6": {
+      "class_type": "BasicScheduler",
+      "inputs": {
+        "model": ["5", 0],
+        "scheduler": "simple",
+        "steps": 6,
+        "denoise": 1.0
+      }
+    },
+    "7": {
+      "class_type": "BasicGuider",
+      "inputs": {
+        "model": ["5", 0],
+        "conditioning": ["4", 0]
+      }
+    },
+    "8": {
+      "class_type": "MiniMaxH3TurboSampler",
+      "inputs": {}
+    },
+    "9": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 20261222
+      }
+    },
+    "10": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": ["9", 0],
+        "guider": ["7", 0],
+        "sampler": ["8", 0],
+        "sigmas": ["6", 0],
+        "latent_image": ["4", 1]
+      }
+    },
+    "11": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": ["10", 0],
+        "vae": ["4", 2]
+      }
+    },
+    "12": {
+      "class_type": "VAEDecodeAudio",
+      "inputs": {
+        "samples": ["10", 0],
+        "vae": ["4", 3]
+      }
+    },
+    "13": {
+      "class_type": "CreateVideo",
+      "inputs": {
+        "images": ["11", 0],
+        "audio": ["12", 0],
+        "fps": ["4", 4]
+      }
+    },
+    "14": {
+      "class_type": "SaveVideo",
+      "inputs": {
+        "video": ["13", 0],
+        "filename_prefix": "video/MiniMax_H3_Act1_Shot01",
+        "format": "mp4",
+        "codec": "auto"
+      }
+    }
+  }
+}
