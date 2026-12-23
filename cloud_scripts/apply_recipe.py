@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pre-boot recipe restore for ComfyUI Cloud Bridge (v0.3.3).
+"""Pre-boot recipe restore for ComfyUI Cloud Bridge (v0.3.4).
 
 Installs every missing custom node and downloads every missing model listed in one or more
 environment recipes BEFORE ComfyUI starts, so no restart is needed afterwards.

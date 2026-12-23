@@ -1,4 +1,4 @@
-# ComfyUI Cloud Bridge (`comfyui-cloud-bridge`) · v0.3.3
+# ComfyUI Cloud Bridge (`comfyui-cloud-bridge`) · v0.3.4
 
 An Antigravity plugin that pairs a **zero-black-screen Control Deck side pane** (live GPU/VRAM telemetry, direct-to-cloud `aria2c` model downloader, **model-name → URL resolver**, **environment recipes** for 1-click node/model restoration, Google Drive light-asset workspace, queue controls, and error diagnostics) with **full-screen external browser ComfyUI** over **Cloudflare HTTP/2 Tunnel** — supporting **Google Colab, AutoDL, RunPod, Kaggle, or local LAN ComfyUI**.
 
@@ -9,7 +9,7 @@ An Antigravity plugin that pairs a **zero-black-screen Control Deck side pane** 
 | **Standalone Mode** | Any running ComfyUI URL (`127.0.0.1:8188`, AutoDL, RunPod, Kaggle, or included `cloud_scripts/colab_quickstart.ipynb`) | Paste the URL into **ComfyUI Control Deck** -> AI & side pane immediately provide VRAM/queue telemetry, direct cloud model downloads, recipe save/restore, workflow sync, missing-node checks, and error diagnosis. |
 | **Full-Auto Colab Mode (Optional)** | Also install `colab-monitor` | AI can additionally provision Colab GPUs, run remote setup scripts, pull models, and shut down VMs automatically end-to-end. |
 
-## Key Features (v0.3.3)
+## Key Features (v0.3.4)
 
 1. **Environment Recipes (`环境配方`) — Save Once, Restore on Any Fresh Instance**:
    - Analyzes any workflow JSON into a validated recipe (`comfyui-cloud-bridge/recipe@1`) containing custom node git repos, model download URLs (or `source: "drive"` flags), and the workflow JSON itself.
@@ -32,8 +32,8 @@ An Antigravity plugin that pairs a **zero-black-screen Control Deck side pane** 
      - `MyDrive/ComfyUI_Cloud_Assets/checkpoints` ↔ `ComfyUI/models/checkpoints/drive`
      - `MyDrive/ComfyUI_Cloud_Assets/workflows` ↔ `ComfyUI/user/default/workflows`
      - `MyDrive/ComfyUI_Cloud_Assets/recipes` ↔ environment recipes
-5. **Anti-Idle Keepalive, Crash Guard & Auto-Stop**:
-   - `cloud_scripts/colab_keepalive.py` runs **in-process inside the Colab kernel** (`watch_comfyui(...)`) with `AUTO_STOP_WHEN_IDLE = True` by default so `google.colab.runtime.unassign()` reliably releases the GPU VM after idle timeout — and automatically exits (and unassigns) after `--max-failures` (default `5`) consecutive probe failures if ComfyUI crashes.
+5. **Automatic Post-Boot Keepalive, Crash Guard & Auto-Stop**:
+   - In `colab_quickstart.ipynb`, **Cell 2 automatically enters `colab_keepalive.watch_comfyui(...)` in-kernel** right after printing `TUNNEL_URL / AUTH_USER / AUTH_PASS` (`AUTO_KEEPALIVE_AFTER_BOOT = True`, `AUTO_STOP_WHEN_IDLE = True`, `MAX_PROBE_FAILURES = 5`) — no separate Cell 3 click to forget! Colab will never reclaim the GPU mid-render, and will automatically call `google.colab.runtime.unassign()` once idle or if ComfyUI crashes.
    - `--restart-comfy` and `/cloud_bridge/restart` reload ComfyUI in-place **without changing your `trycloudflare.com` URL**.
 
 ## MCP Tools (`comfyui-cloud-bridge_bridge` · 12 User Tools + 1 App-Only Helper)

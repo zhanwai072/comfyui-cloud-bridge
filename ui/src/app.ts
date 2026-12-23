@@ -136,7 +136,7 @@ const DEFAULT_SUBDIRS = [
   'embeddings',
 ];
 
-const app = new App({ name: 'ComfyUI Control Deck', version: '0.3.3' }, {});
+const app = new App({ name: 'ComfyUI Control Deck', version: '0.3.4' }, {});
 let state: BridgeState = {
   activeUrl: '',
   activeLabel: '',
@@ -870,7 +870,7 @@ function render() {
       <div class="brand">
         <span class="dot ${state.activeUrl ? (ok ? 'ok' : 'err') : ''}"></span>
         <span>ComfyUI Control Deck</span>
-        <span class="ver">v0.3.3</span>
+        <span class="ver">v0.3.4</span>
       </div>
       <form class="url-form" id="urlForm">
         <input class="url-input" id="urlInput" type="text" placeholder="粘贴 https://xxx.trycloudflare.com 或 http://127.0.0.1:8188" value="${esc(state.activeUrl)}" />

@@ -744,7 +744,7 @@ async function dispatch(req) {
     return {
       protocolVersion: versions.includes(v) ? v : versions[0],
       capabilities: { tools: {}, resources: {} },
-      serverInfo: { name: 'comfyui-cloud-bridge', version: '0.3.3' },
+      serverInfo: { name: 'comfyui-cloud-bridge', version: '0.3.4' },
     };
   }
   if (method === 'ping') return {};

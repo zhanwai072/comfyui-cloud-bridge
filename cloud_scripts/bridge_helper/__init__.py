@@ -1,9 +1,9 @@
-"""ComfyUI-Cloud-Bridge-Helper (v0.3.3)
+"""ComfyUI-Cloud-Bridge-Helper (v0.3.4)
 Ultra-lightweight ComfyUI custom node that registers cloud-management HTTP endpoints
 directly on ComfyUI's existing :8188 server (zero extra ports; works over any Cloudflare
 Tunnel / AutoDL / RunPod / Kaggle / LAN URL, no colab-monitor required).
 
-Security & Reliability notes (v0.3.3):
+Security & Reliability notes (v0.3.4):
   - All recipe payloads are strictly validated before any write, clone, or download.
   - Installing missing third-party node repositories via POST /cloud_bridge/apply_recipe
     requires explicit `confirm_install_nodes: true`.
@@ -30,7 +30,7 @@ _spec = importlib.util.spec_from_file_location("cloud_bridge_recipe_core", Path(
 rc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rc)
 
-HELPER_VERSION = "0.3.3"
+HELPER_VERSION = "0.3.4"
 COMFY_ROOT = Path(__file__).resolve().parents[2]
 MODELS_ROOT = COMFY_ROOT / "models"
 OUTPUT_ROOT = COMFY_ROOT / "output"

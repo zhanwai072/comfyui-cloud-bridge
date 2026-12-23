@@ -1,7 +1,7 @@
 {
   "name": "comfyui-cloud-bridge",
   "displayName": "ComfyUI Cloud Bridge",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Zero-black-screen Control Deck & cloud launcher for ComfyUI (Colab, AutoDL, RunPod, Kaggle, or LAN): environment recipes (1-click restore nodes & models), direct-to-cloud aria2c model downloader with name-to-URL lookup, Google Drive light-asset workspace, official --enable-manager ComfyUI-Manager, Cloudflare HTTP/2 tunnel, and Colab anti-idle keepalive.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

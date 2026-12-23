@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Colab anti-idle heartbeat for background ComfyUI renders (v0.3.3).
+"""Colab anti-idle heartbeat for background ComfyUI renders (v0.3.4).
 
 Why this exists:
 When ComfyUI runs detached via `setsid` on Google Colab, the Jupyter Python
